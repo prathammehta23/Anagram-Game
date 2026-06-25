@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Anagram Sprint — Host</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Roboto+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', sans-serif; background: #F8FAFC; padding: 30px; color: #1E293B; }
+  .container { max-width: 1200px; margin: 0 auto; }
+  
+  /* myHQ Brand Styling */
+  .header { display: flex; justify-content: space-between; align-items: center; background: #FFF; padding: 20px 30px; border-radius: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); margin-bottom: 20px; }
+  .header h1 { color: #1D4ED8; font-weight: 800; font-size: 28px; }
+  .header-actions { display: flex; align-items: center; gap: 15px; }
+  .room-pill { background: #DBEAFE; border: 2px solid #1D4ED8; padding: 8px 20px; border-radius: 100px; color: #1E3A8A; font-family: 'Roboto Mono'; font-size: 20px; font-weight: 800; }
+  
+  .panel { background: #FFF; border: 1px solid #E2E8F0; border-radius: 16px; padding: 24px; margin-bottom: 20px; }
+  .dashboard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  
+  label { font-weight: 600; font-size: 13px; color: #64748B; text-transform: uppercase; margin-bottom: 5px; display: block;}
+  input { width: 100%; padding: 14px; margin-bottom: 16px; border: 2px solid #E2E8F0; border-radius: 10px; font-size: 15px; font-family: 'Inter'; font-weight: 600;}
+  input:focus { border-color: #1D4ED8; outline: none; }
+  
+  .btn-primary { background: #1D4ED8; width: 100%; font-size: 16px; padding: 16px; color: white; border: none; border-radius: 10px; font-weight: 800; cursor: pointer; transition: 0.2s;}
+  .btn-primary:hover { background: #1E3A8A; }
+  .btn-secondary { background: #F1F5F9; color: #475569; border: 2px solid #E2E8F0; padding: 10px 15px; border-radius: 8px; font-weight: 600; cursor: pointer; margin-bottom: 15px; width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;}
+  .btn-secondary:hover { background: #E2E8F0; }
+  
+  .btn-danger-outline { background: transparent; border: 2px solid #EF4444; color: #EF4444; padding: 8px 15px; border-radius: 100px; font-weight: 800; cursor: pointer; transition: 0.2s; font-size: 14px;}
+  .btn-danger-outline:hover { background: #FEF2F2; }
+
+  /* Leaderboard Styling */
+  .leaderboard-list { max-height: 300px; overflow-y: auto; margin-bottom: 20px; }
+  .winner-row { display: flex; align-items: center; justify-content: space-between; background: #F8FAFC; padding: 12px 16px; border-radius: 12px; margin-bottom: 8px; font-weight: 600; border-left: 5px solid #1D4ED8; font-size: 14px;}
+  .winner-row.first { border-left-color: #F59E0B; background: #FFFBEB; font-size: 16px; }
+  .rank { font-family: 'Roboto Mono'; color: #1D4ED8; font-weight: 800; margin-right: 15px;}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h1>Anagram Sprint Host</h1>
+    <div class="header-actions">
+      <div class="room-pill" id="displayCode">ROOM: ---</div>
+      <button class="btn-danger-outline" id="btnNewRoom" style="display:none;" onclick="createNewRoom()">🚪 Close Room</button>
+    </div>
+  </div>
+
+  <div class="panel" id="setupSection">
+    <h2>Initialize Event Room</h2>
+    <div style="display:flex; gap:10px; margin-top: 15px;">
+      <input type="text" id="adminRoomCode" placeholder="Create Room Code (e.g. MHQ01)" maxlength="6">
+      <button class="btn-primary" style="margin:0; width:auto; padding:0 30px;" onclick="openRoom()">Open Room</button>
+    </div>
+  </div>
+
+  <div class="dashboard-grid" id="liveDashboard" style="display: none;">
+    <!-- Left Col: Controls -->
+    <div class="panel" style="background: #F8FAFC; border: 2px solid #E2E8F0;">
+      <h2 style="color: #1D4ED8; margin-bottom: 15px;">Launch Round (<span id="roundCounter">1</span>)</h2>
+      
+      <button class="btn-secondary" onclick="generateRandom()">🎲 Auto-Fill Hard Word</button>
+
+      <label>Category (Hint)</label>
+      <input type="text" id="inputCategory" placeholder="e.g. Corporate Buzzword">
+      
+      <label>Correct Answer (It will auto-scramble!)</label>
+      <input type="text" id="inputAnswer" placeholder="e.g. SYNERGISTIC">
+      
+      <button class="btn-primary" onclick="pushRound()">🚀 Scramble & Send (30s Timer)</button>
+    </div>
+
+    <!-- Right Col: Dual Leaderboards -->
+    <div class="panel" style="display: flex; flex-direction: column;">
+      <h2 style="margin-bottom: 10px; font-size: 18px;">🏆 Overall Top 10 (Total Points)</h2>
+      <div class="leaderboard-list" id="overallList">Waiting for points...</div>
+
+      <h2 style="margin-bottom: 10px; font-size: 18px; border-top: 2px solid #E2E8F0; padding-top: 20px;">⏱️ Round <span id="boardRoundNum">1</span> Times</h2>
+      <div class="leaderboard-list" id="roundList">Waiting to launch...</div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCua-SjqpTJ_MnhA3wLQPin_K93xfbT7lY",
+  authDomain: "myhq-word-trial.firebaseapp.com",
+  projectId: "myhq-word-trial",
+  storageBucket: "myhq-word-trial.firebasestorage.app",
+  messagingSenderId: "457280053191",
+  appId: "1:457280053191:web:32c31ff2336d71308ac3e2",
+  databaseURL: "https://myhq-word-trial-default-rtdb.firebaseio.com" 
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+let currentRoundNum = 0;
+let roomCode = "";
+
+const hardWords = [
+    { cat: "Corporate Buzzword", word: "SYNERGISTIC" }, { cat: "Accounting", word: "DEPRECIATION" },
+    { cat: "Office Culture", word: "WATERCOOLER" }, { cat: "Global Brand", word: "VOLKSWAGEN" },
+    { cat: "Science", word: "PHOTOSYNTHESIS" }, { cat: "Literature", word: "SHAKESPEARE" },
+    { cat: "Geography", word: "MADAGASCAR" }, { cat: "Everyday Object", word: "THERMOMETER" },
+    { cat: "Technology", word: "CYBERSECURITY" }, { cat: "Food & Drink", word: "CHARCUTERIE" },
+    { cat: "Psychology", word: "SCHADENFREUDE"}, { cat: "Architecture", word: "INFRASTRUCTURE"}
+];
+
+window.generateRandom = function() {
+    let randomItem = hardWords[Math.floor(Math.random() * hardWords.length)];
+    document.getElementById('inputCategory').value = randomItem.cat;
+    document.getElementById('inputAnswer').value = randomItem.word;
+};
+
+function scrambleWord(word) {
+    let scrambled = word.split('').sort(() => 0.5 - Math.random()).join('');
+    while(scrambled === word && word.length > 1) { 
+        scrambled = word.split('').sort(() => 0.5 - Math.random()).join(''); 
+    }
+    return scrambled.split('').join(' '); 
+}
+
+window.openRoom = async function() {
+  roomCode = document.getElementById('adminRoomCode').value.trim().toUpperCase();
+  if(!roomCode) return alert("Enter a room code.");
+
+  await set(ref(db, `anagram_rooms/${roomCode}`), { status: 'lobby', currentRound: 0 });
+  document.getElementById('displayCode').innerText = `ROOM: ${roomCode}`;
+  document.getElementById('setupSection').style.display = 'none';
+  document.getElementById('liveDashboard').style.display = 'grid';
+  document.getElementById('btnNewRoom').style.display = 'block';
+
+  onValue(ref(db, `anagram_rooms/${roomCode}/overall_scores`), (snapshot) => {
+    const list = document.getElementById('overallList');
+    if (!snapshot.exists()) return list.innerHTML = "Waiting for points...";
+    
+    // FIX: Use Object.values to get data regardless of the unique ID key
+    const sorted = Object.values(snapshot.val()).sort((a, b) => b.score - a.score).slice(0, 10);
+    list.innerHTML = sorted.map((p, i) => `
+      <div class="winner-row ${i===0?'first':''}">
+        <div><span class="rank">#${i+1}</span> ${p.name}</div>
+        <div style="font-family:'Roboto Mono'; font-weight:800;">${p.score} pts</div>
+      </div>`).join('');
+  });
+};
+
+window.createNewRoom = function() {
+  if(confirm("Are you sure you want to close this room and start a new one?")) {
+    window.location.reload();
+  }
+};
+
+window.pushRound = async function() {
+  const category = document.getElementById('inputCategory').value.trim();
+  let answer = document.getElementById('inputAnswer').value.trim().toUpperCase();
+  answer = answer.replace(/\s/g, ''); 
+  
+  if(!category || !answer) return alert("Fill all fields before launching!");
+
+  const scrambled = scrambleWord(answer);
+
+  currentRoundNum++;
+  await set(ref(db, `anagram_rooms/${roomCode}/gameData`), { category, scrambled, answer });
+  await set(ref(db, `anagram_rooms/${roomCode}/currentRound`), currentRoundNum);
+  await set(ref(db, `anagram_rooms/${roomCode}/status`), 'playing');
+
+  document.getElementById('boardRoundNum').innerText = currentRoundNum;
+  document.getElementById('roundCounter').innerText = currentRoundNum + 1;
+  document.getElementById('inputAnswer').value = ''; 
+  
+  onValue(ref(db, `anagram_rooms/${roomCode}/scores/round_${currentRoundNum}`), (snapshot) => {
+    const list = document.getElementById('roundList');
+    if (!snapshot.exists()) return list.innerHTML = "Waiting for players to guess...";
+    
+    // FIX: Use Object.values here too
+    const sorted = Object.values(snapshot.val()).sort((a, b) => a.time - b.time).slice(0, 10);
+    
+    list.innerHTML = sorted.map((p, i) => {
+      const timeDisplay = p.status === 'timeout' 
+        ? '<span style="color: #EF4444; font-size: 12px; text-transform: uppercase;">Not Answered</span>' 
+        : `${(p.time/1000).toFixed(2)}s`;
+        
+      return `
+      <div class="winner-row ${(i===0 && p.status !== 'timeout') ? 'first' : ''}">
+        <div><span class="rank">#${i+1}</span> ${p.name}</div>
+        <div style="font-family:'Roboto Mono'; font-weight:800;">${timeDisplay}</div>
+      </div>`;
+    }).join('');
+  });
+};
+</script>
+</body>
+</html>

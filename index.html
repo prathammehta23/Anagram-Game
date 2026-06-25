@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Anagram Sprint</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Roboto+Mono:wght@700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', sans-serif; background: #F8FAFC; color: #1E293B; text-align: center; overflow-x: hidden; touch-action: pan-y; }
+  
+  .panel { background: #FFF; padding: 30px 24px; border-radius: 20px; width: 95%; max-width: 450px; margin: 20px auto; box-shadow: 0 10px 40px rgba(0,0,0,0.05); border: 1px solid #E2E8F0; position: relative;}
+  h1 { color: #1E22AA; font-weight: 800; font-size: 32px; margin-bottom: 20px; }
+  
+  /* Synced Timer (Light Green & Persian Blue) */
+  #timerDisplay { font-family: 'Roboto Mono'; font-size: 24px; font-weight: 800; color: #1E22AA; background: #ADDFB3; margin-bottom: 15px; padding: 6px 20px; border-radius: 30px; display: inline-block; border: 2px solid #1E22AA;}
+  .timer-panic { background: #EF4444 !important; color: white !important; border-color: #EF4444 !important; animation: pulse 0.5s infinite alternate; }
+  @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.1); box-shadow: 0 0 15px rgba(239, 68, 68, 0.4); } }
+
+  input { width: 100%; padding: 16px; margin-bottom: 12px; border: 2px solid #E2E8F0; background: #F8FAFC; color: #1E293B; border-radius: 12px; font-size: 18px; text-align: center; font-family: 'Inter'; font-weight: 800; text-transform: uppercase;}
+  input:focus { border-color: #1E22AA; outline: none; }
+  input::placeholder { color: #94A3B8; font-weight: 600; text-transform: none; }
+  
+  .btn-primary { width: 100%; padding: 16px; border: none; border-radius: 12px; font-size: 18px; font-weight: 800; background: #1E22AA; color: white; cursor: pointer; transition: 0.2s;}
+  .btn-leave { width: 100%; padding: 12px; background: transparent; border: 2px solid #E2E8F0; border-radius: 12px; color: #64748B; font-weight: 800; cursor: pointer; margin-top: 20px; font-size: 15px;}
+  
+  #game-screen { display: none; }
+  .question-text { font-size: 16px; font-weight: 800; color: #64748B; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 1px;}
+  
+  /* Giant Scrambled Text */
+  .scrambled-word { font-size: 42px; font-weight: 800; color: #1E22AA; letter-spacing: 8px; margin: 15px 0 30px 0; font-family: 'Roboto Mono', monospace; word-break: break-all;}
+
+  .leaderboard-area { margin-top: 20px; text-align: left; }
+  .winner-row { display: flex; justify-content: space-between; background: #F8FAFC; padding: 12px 14px; border-radius: 10px; margin-bottom: 8px; font-weight: 600; font-size: 15px; border-left: 4px solid #ADDFB3;}
+  .winner-row.first { border-left-color: #FFB848; background: #FFFBEB; }
+  .board-title { color: #1E22AA; margin-bottom: 10px; font-size: 15px; font-weight: 800; text-transform: uppercase;}
+
+  @keyframes shake { 0%, 100% {transform: translateX(0);} 25% {transform: translateX(-10px);} 75% {transform: translateX(10px);} }
+  .error { border-color: #EF4444 !important; animation: shake 0.3s ease; }
+  .success { border-color: #ADDFB3 !important; background: #E8F5E9 !important; color: #1E22AA !important; }
+</style>
+</head>
+<body>
+
+<div id="join-screen" class="panel">
+  <h1>Anagram Sprint</h1>
+  <input type="text" id="playerName" placeholder="Your Name" autocomplete="off">
+  <input type="text" id="roomCode" placeholder="Room Code" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+  <button class="btn-primary" onclick="joinGame()">Enter Game</button>
+  <div id="errorMsg" style="color: #EF4444; margin-top: 15px; font-weight: 600;"></div>
+</div>
+
+<div id="waiting-screen" class="panel" style="display: none;">
+  <h1 id="waitingTitle" style="color: #1E22AA; font-size: 24px;">Get ready to type...</h1>
+
+  <div class="leaderboard-area" id="leaderboardArea" style="display:none;">
+    <div class="board-title">🏆 Top 3 Fastest Typists</div>
+    <div id="overallList" style="margin-bottom: 15px;"></div>
+  </div>
+
+  <button class="btn-leave" onclick="leaveRoom()">🚪 Leave Room</button>
+</div>
+
+<div id="game-screen" class="panel">
+  <div id="timerDisplay">00:30</div>
+  <div class="question-text">Unscramble this word:</div>
+  
+  <div class="scrambled-word" id="displayScrambled">Loading...</div>
+  
+  <input type="text" id="playerGuess" placeholder="Type your answer..." autocomplete="off" autocorrect="off" spellcheck="false">
+  <button class="btn-primary" id="submitBtn" onclick="submitGuess()">SUBMIT</button>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, set, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY_HERE", 
+  authDomain: "your-anagram-project.firebaseapp.com",
+  databaseURL: "https://your-anagram-project-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "your-anagram-project"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+let playerName = "", roomCode = "", playerId = "";
+let currentAnswer = "";
+let activeRoundNum = 0;
+let timerInterval;
+let roundStartTime = 0;
+
+window.onload = function() {
+    const savedName = localStorage.getItem('anagram_playerName');
+    const savedRoom = localStorage.getItem('anagram_roomCode');
+    if(savedName && savedRoom) {
+        document.getElementById('playerName').value = savedName;
+        document.getElementById('roomCode').value = savedRoom;
+        joinGame();
+    }
+    
+    playerId = localStorage.getItem('anagram_playerId');
+    if (!playerId) {
+        playerId = 'player_' + Math.random().toString(36).substr(2, 9);
+        localStorage.setItem('anagram_playerId', playerId);
+    }
+};
+
+window.leaveRoom = function() {
+  if(confirm("Leave this room?")) {
+      Object.keys(localStorage).forEach(key => { if (key.startsWith('anagram_')) localStorage.removeItem(key); });
+      window.location.reload();
+  }
+};
+
+// Auto-Scroll Mobile
+document.getElementById('playerGuess').addEventListener('focus', () => {
+    setTimeout(() => window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'}), 300);
+});
+
+window.joinGame = function() {
+  playerName = document.getElementById('playerName').value.trim();
+  roomCode = document.getElementById('roomCode').value.trim().toUpperCase();
+  if(!playerName || !roomCode) return document.getElementById('errorMsg').innerText = "Enter name and room code!";
+  
+  localStorage.setItem('anagram_playerName', playerName);
+  localStorage.setItem('anagram_roomCode', roomCode);
+
+  document.getElementById('join-screen').style.display = 'none';
+  document.getElementById('waiting-screen').style.display = 'block';
+
+  onValue(ref(db, `anagram_rooms/${roomCode}/currentRound`), async (snapshot) => {
+    if (!snapshot.exists()) return;
+    const roundNum = snapshot.val();
+    if (roundNum === 0) return; 
+    
+    const hasCompletedRound = localStorage.getItem(`anagram_completed_r${roundNum}`);
+
+    if (!hasCompletedRound) {
+       const gameDataSnap = await get(ref(db, `anagram_rooms/${roomCode}`));
+       startRound(gameDataSnap.val().gameData, gameDataSnap.val().roundStartTime, roundNum);
+    } else {
+       showLeaderboard();
+    }
+  });
+};
+
+function startRound(gameData, serverStartTime, roundNum) {
+  activeRoundNum = roundNum;
+  currentAnswer = gameData.answer.toLowerCase();
+  roundStartTime = serverStartTime;
+  
+  document.getElementById('waiting-screen').style.display = 'none';
+  document.getElementById('game-screen').style.display = 'block';
+  document.getElementById('displayScrambled').innerText = gameData.scrambled;
+
+  const timerEl = document.getElementById('timerDisplay');
+  timerEl.classList.remove('timer-panic');
+  
+  clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+      let elapsed = Date.now() - serverStartTime; 
+      let timeLeft = Math.ceil((30000 - elapsed) / 1000); // 30 seconds for Anagrams
+
+      if (timeLeft <= 10) timerEl.classList.add('timer-panic');
+      if (timeLeft <= 0) { timeLeft = 0; clearInterval(timerInterval); timeUpLoss(); }
+      timerEl.innerText = `00:${timeLeft.toString().padStart(2, '0')}`;
+  }, 100);
+
+  const inputEl = document.getElementById('playerGuess');
+  inputEl.disabled = false; inputEl.value = ''; 
+  inputEl.classList.remove('error', 'success');
+  document.getElementById('submitBtn').disabled = false;
+  inputEl.focus();
+}
+
+document.getElementById('playerGuess').addEventListener('keypress', function (e) {
+    if (e.key === 'Enter') submitGuess();
+});
+
+window.submitGuess = async function() {
+    const inputEl = document.getElementById('playerGuess');
+    const guess = inputEl.value.trim().toLowerCase(); 
+    
+    if (guess === currentAnswer) {
+        // WINNER!
+        clearInterval(timerInterval);
+        if (navigator.vibrate) navigator.vibrate([50, 50]);
+        inputEl.classList.add('success');
+        inputEl.disabled = true; document.getElementById('submitBtn').disabled = true;
+        inputEl.value = "CORRECT!";
+        
+        localStorage.setItem(`anagram_completed_r${activeRoundNum}`, 'true');
+
+        // Calculate points based on speed (max 1000, drops over time)
+        let timeTaken = Date.now() - roundStartTime;
+        let pointsEarned = Math.max(100, Math.floor(1000 - (timeTaken / 30)));
+
+        await set(ref(db, `anagram_rooms/${roomCode}/scores/round_${activeRoundNum}/${playerId}`), { name: playerName, points: pointsEarned });
+        
+        const overallRef = ref(db, `anagram_rooms/${roomCode}/overall_scores/${playerId}`);
+        const snap = await get(overallRef);
+        let currentTotal = snap.exists() ? snap.val().score : 0;
+        await set(overallRef, { name: playerName, score: currentTotal + pointsEarned });
+
+        setTimeout(showLeaderboard, 1500);
+
+    } else {
+        // WRONG GUESS
+        inputEl.classList.remove('error'); void inputEl.offsetWidth; 
+        inputEl.classList.add('error'); inputEl.value = ''; 
+        if (navigator.vibrate) navigator.vibrate(100); 
+        inputEl.placeholder = "Incorrect, try again!";
+    }
+}
+
+function timeUpLoss() {
+    localStorage.setItem(`anagram_completed_r${activeRoundNum}`, 'true');
+    const inputEl = document.getElementById('playerGuess');
+    inputEl.disabled = true; document.getElementById('submitBtn').disabled = true;
+    inputEl.value = "TIME'S UP!"; 
+    setTimeout(showLeaderboard, 1500);
+}
+
+function showLeaderboard() {
+  document.getElementById('game-screen').style.display = 'none';
+  document.getElementById('waiting-screen').style.display = 'block';
+  document.getElementById('waitingTitle').innerText = `Round Over!`;
+  document.getElementById('leaderboardArea').style.display = 'block';
+
+  onValue(ref(db, `anagram_rooms/${roomCode}/overall_scores`), (snap) => {
+    if(!snap.exists()) return;
+    const sorted = Object.entries(snap.val()).map(([key, data]) => ({...data})).sort((a, b) => b.score - a.score).slice(0, 3);
+    document.getElementById('overallList').innerHTML = sorted.map((p, i) => `
+      <div class="winner-row ${i===0?'first':''}">
+        <div><span style="font-size:16px">${i===0?'🥇':i===1?'🥈':'🥉'}</span> ${p.name}</div>
+        <div style="font-family:'Roboto Mono'; color: #1E22AA;">${p.score} pts</div>
+      </div>`).join('');
+  });
+}
+</script>
+</body>
+</html>
